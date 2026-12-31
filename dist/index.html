@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web UI</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; max-width: 40rem; }
+  label { display: block; margin-bottom: .3rem; }
+  input[type=text] { font: inherit; padding: .4rem; width: 100%; box-sizing: border-box; }
+  button { font: inherit; padding: .4rem .9rem; margin: .6rem .4rem 0 0; }
+  #status, #toast { margin: .4rem 0; }
+  #toast { min-height: 1.2rem; color: #555; }
+  #toast.err { color: #b00020; }
+</style>
+</head>
+<body>
+<h1>Web UI template</h1>
+<p id="status">Checking the Excel host object...</p>
+<p id="toast"></p>
+
+<label for="note">Note stored in Excel (Home!B1):</label>
+<input id="note" type="text" autocomplete="off">
+<button id="save">Save to Excel</button>
+<button id="reload">Read from Excel</button>
+
+<script>
+// The host object is WebHost.cls, added with AddHostObject "host".
+const host = window.chrome && window.chrome.webview && window.chrome.webview.hostObjects
+  ? window.chrome.webview.hostObjects.host
+  : null;
+
+const status = document.getElementById('status');
+const toast = document.getElementById('toast');
+const note = document.getElementById('note');
+
+// Request takes a JSON string and returns a JSON string.
+async function ask(action, extra) {
+  const text = await host.Request(JSON.stringify(Object.assign({ action: action }, extra)));
+  return JSON.parse(text);
+}
+
+function showToast(message, isError) {
+  toast.textContent = message;
+  toast.className = isError ? 'err' : '';
+}
+
+if (!host) {
+  status.textContent = 'No Excel host object. Open this page in the Excel window.';
+} else {
+  host.Ping().then((p) => { status.textContent = 'Connected to Excel: ' + p; });
+
+  async function load() {
+    const reply = await ask('getNote');
+    if (reply.ok) {
+      note.value = reply.value;
+      showToast('Read from Excel.', false);
+    } else {
+      showToast(reply.error, true);
+    }
+  }
+
+  async function save() {
+    const reply = await ask('setNote', { text: note.value });
+    if (reply.ok) {
+      note.value = reply.value;
+      showToast('Saved to Excel.', false);
+    } else {
+      showToast(reply.error, true);
+    }
+  }
+
+  document.getElementById('save').addEventListener('click', save);
+  document.getElementById('reload').addEventListener('click', load);
+  load();
+}
+
+// WebView2 sizes its surface once. WebHost has no window hook, so poll
+// SyncSize. It no-ops while the window size has not changed.
+setInterval(() => { if (host) { host.SyncSize(); } }, 500);
+</script>
+</body>
+</html>
